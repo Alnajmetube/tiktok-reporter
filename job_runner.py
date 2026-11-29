@@ -16,9 +16,10 @@ from reports_resons import (
     report_inappropriate_content_bg_img,
 )
 class JobRunner:
-    def __init__(self, url: str, reason: str, proxy_username: str, proxy_password: str, max_workers: int = 3) -> None:
+    def __init__(self, url: str, reason: str, proxy_username: str, proxy_password: str, max_workers: int = 3, channel=True) -> None:
         self.url = url
         self.reason = reason
+        self.channel = channel
         self.proxy = {
             "server": "http://p.webshare.io:80",
             "username": f"{proxy_username}-rotate",
@@ -81,12 +82,19 @@ class JobRunner:
     def _single_attempt(self) -> bool:
         try:
             with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(
-                    channel="msedge",
-                    headless=False,
-                    args=["--lang=ar"],
-                    proxy=self.proxy if self.proxy.get("username") and self.proxy.get("password") else None,
-                )
+                if self.channel is True:
+                    browser = playwright.chromium.launch(
+                        channel=self.channel,
+                        headless=False,
+                        args=["--lang=ar"],
+                        proxy=self.proxy if self.proxy.get("username") and self.proxy.get("password") else None,
+                    )
+                else:
+                    browser = playwright.chromium.launch(
+                        headless=False,
+                        args=["--lang=ar"],
+                        proxy=self.proxy if self.proxy.get("username") and self.proxy.get("password") else None,
+                    )
                 try:
                     context = browser.new_context(locale="ar")
                     context.route("**/*", self._handle_route)
