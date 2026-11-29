@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>مسجل حركة الماوس</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #111827;
+      color: #f9fafb;
+      min-height: 160vh; /* مساحة للتمرير أيضاً */
+    }
+    .bar {
+      position: sticky;
+      top: 0;
+      background: #1f2937;
+      padding: 12px 16px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      border-bottom: 1px solid #374151;
+      z-index: 10;
+    }
+    button {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    #startBtn { background: #10b981; color: #052e16; }
+    #stopBtn { background: #ef4444; color: #fff; }
+    #downloadBtn { background: #3b82f6; color: #fff; }
+    #clearBtn { background: #4b5563; color: #fff; }
+    .info { margin-right: auto; font-size: 14px; }
+    .area {
+      padding: 30px;
+      font-size: 16px;
+      color: #d1d5db;
+    }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <button id="startBtn">بدء التسجيل</button>
+    <button id="stopBtn" disabled>إيقاف</button>
+    <button id="downloadBtn" disabled>تحميل JSON</button>
+    <button id="clearBtn">مسح</button>
+    <div class="info">
+      الحالة: <span id="status">متوقف</span> |
+      الأحداث: <span id="count">0</span> |
+      الإحداثيات: <span id="coords">0, 0</span>
+    </div>
+  </div>
+
+  <div class="area">
+    <p>اضغط على <strong>بدء التسجيل</strong> ثم حرّك الماوس، انقر، أو مرّر عجلة الماوس بحرية داخل الصفحة.</p>
+    <p>عند الانتهاء اضغط <strong>إيقاف</strong> ثم <strong>تحميل JSON</strong> لحفظ الحركات.</p>
+  </div>
+
+  <script>
+    let recording = false;
+    let events = [];
+    let startTime = 0;
+    let lastMove = 0;
+
+    const statusEl = document.getElementById('status');
+    const countEl = document.getElementById('count');
+    const coordsEl = document.getElementById('coords');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const clearBtn = document.getElementById('clearBtn');
+
+    function updateUI() {
+      countEl.textContent = events.length;
+      downloadBtn.disabled = events.length === 0;
+    }
+
+    function recordEvent(type, x, y, button = 'left', deltaY = 0) {
+      if (!recording) return;
+      const t = Number(((performance.now() - startTime) / 1000).toFixed(4));
+      events.push({ t, type, x: Math.round(x), y: Math.round(y), button, delta_y: deltaY });
+      updateUI();
+    }
+
+    startBtn.onclick = () => {
+      recording = true;
+      events = [];
+      startTime = performance.now();
+      lastMove = 0;
+      statusEl.textContent = 'جاري التسجيل...';
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      updateUI();
+    };
+
+    stopBtn.onclick = () => {
+      recording = false;
+      statusEl.textContent = 'متوقف';
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      updateUI();
+    };
+
+    clearBtn.onclick = () => {
+      events = [];
+      updateUI();
+    };
+
+    downloadBtn.onclick = () => {
+      const blob = new Blob([JSON.stringify(events, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'mouse_recording.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    window.addEventListener('mousemove', (e) => {
+      coordsEl.textContent = `${e.clientX}, ${e.clientY}`;
+      const now = performance.now();
+      if (now - lastMove >= 25) {
+        lastMove = now;
+        recordEvent('move', e.clientX, e.clientY);
+      }
+    }, { passive: true });
+
+    window.addEventListener('mousedown', (e) => {
+      const btn = e.button === 2 ? 'right' : (e.button === 1 ? 'middle' : 'left');
+      recordEvent('down', e.clientX, e.clientY, btn);
+    }, { passive: true });
+
+    window.addEventListener('mouseup', (e) => {
+      const btn = e.button === 2 ? 'right' : (e.button === 1 ? 'middle' : 'left');
+      recordEvent('up', e.clientX, e.clientY, btn);
+    }, { passive: true });
+
+    window.addEventListener('wheel', (e) => {
+      recordEvent('wheel', e.clientX, e.clientY, 'left', e.deltaY);
+    }, { passive: true });
+  </script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+name: Run reporting script
+
+on:
+  # التشغيل التلقائي عند عمل push
+  push:
+    branches:
+      - main  # أو master حسب اسم الفرع الأساسي لديك
+  # السماح بالتشغيل اليدوي من صفحة GitHub Actions
+  workflow_dispatch:
+
+jobs:
+  run-job:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. سحب ملفات المشروع من المستودع
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. إعداد بيئة بايثون
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 3. تثبيت المكتبات المطلوبة
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      # 4. تثبيت متصفح chromium وأدوات العرض الافتراضية لـ xvfb
+      - name: Install chromium and xvfb
+        run: |
+          patchright install chromium
+          sudo apt-get update && sudo apt-get install -y xvfb
+
+      # 5. تصدير السيكرتات وتشغيل الملف
+      - name: Export Secrets and Run Script
+        env:
+          PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
+          PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          WORKER_USER_ID_EX: ${{ secrets.WORKER_USER_ID_EX }}
+          SECOND_CHAT_ID: ${{ secrets.SECOND_CHAT_ID }}
+        run: |
+          export PROXY_USERNAME="$PROXY_USERNAME"
+          export PROXY_PASSWORD="$PROXY_PASSWORD"
+          export BOT_TOKEN="$BOT_TOKEN"
+          export WORKER_USER_ID_EX="$WORKER_USER_ID_EX"
+          export SECOND_CHAT_ID="$SECOND_CHAT_ID"
+          xvfb-run --auto-servernum python test.py
