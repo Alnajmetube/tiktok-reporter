@@ -22,7 +22,7 @@ class JobRunner:
         self.channel = channel
         self.proxy = {
             "server": "http://p.webshare.io:80",
-            "username": f"{proxy_username}-rotate",
+            "username": f"{proxy_username}",
             "password": proxy_password,
         }
         self.max_workers = max_workers
