@@ -1,11 +1,9 @@
 name: Run reporting script
 
 on:
-  # التشغيل التلقائي عند عمل push
   push:
     branches:
-      - main  # أو master حسب اسم الفرع الأساسي لديك
-  # السماح بالتشغيل اليدوي من صفحة GitHub Actions
+      - main # أو master حسب اسم الفرع الأساسي لديك
   workflow_dispatch:
 
 jobs:
@@ -13,29 +11,59 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. سحب ملفات المشروع من المستودع
+      # 1. اختبار الاتصال بالبروكسي ومعرفة الـ IP
+      - name: Test Proxy Connection
+        env:
+          PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
+          PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
+        run: |
+          PROXY_URL="http://${PROXY_USERNAME}:${PROXY_PASSWORD}@p.webshare.io:80"
+          echo "جاري اختبار البروكسي..."
+          curl -f -s -m 15 -x "$PROXY_URL" https://api.ipify.org?format=json
+          echo ""
+          echo "نجح الاتصال بالبروكسي!"
+
+      # 2. اختبار فتح تيك توك عبر البروكسي
+      - name: Test TikTok Access via Proxy
+        env:
+          PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
+          PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
+        run: |
+          PROXY_URL="http://${PROXY_USERNAME}:${PROXY_PASSWORD}@p.webshare.io:80"
+          echo "جاري اختبار الوصول إلى تيك توك عبر البروكسي..."
+          STATUS=$(curl -s -L -o /dev/null -w "%{http_code}" -m 20 -x "$PROXY_URL" \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
+            https://www.tiktok.com)
+          echo "حالة استجابة تيك توك: $STATUS"
+          if [ "$STATUS" -ne 200 ]; then
+            echo "فشل الوصول إلى تيك توك (كود الحالة: $STATUS). سيتم إيقاف المهمة."
+            exit 1
+          fi
+          echo "نجح فتح تيك توك عبر البروكسي!"
+
+      # 3. سحب ملفات المشروع من المستودع
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. إعداد بيئة بايثون
+      # 4. إعداد بيئة بايثون
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      # 3. تثبيت المكتبات المطلوبة
+      # 5. تثبيت المكتبات المطلوبة
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      # 4. تثبيت متصفح chromium وأدوات العرض الافتراضية لـ xvfb
+      # 6. تثبيت متصفح chromium وأدوات العرض الافتراضية لـ xvfb
       - name: Install chromium and xvfb
         run: |
           patchright install chromium
           sudo apt-get update && sudo apt-get install -y xvfb
 
-      # 5. تصدير السيكرتات وتشغيل الملف
+      # 7. تشغيل السكربت
       - name: Export Secrets and Run Script
         env:
           PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
@@ -44,9 +72,4 @@ jobs:
           WORKER_USER_ID_EX: ${{ secrets.WORKER_USER_ID_EX }}
           SECOND_CHAT_ID: ${{ secrets.SECOND_CHAT_ID }}
         run: |
-          export PROXY_USERNAME="$PROXY_USERNAME"
-          export PROXY_PASSWORD="$PROXY_PASSWORD"
-          export BOT_TOKEN="$BOT_TOKEN"
-          export WORKER_USER_ID_EX="$WORKER_USER_ID_EX"
-          export SECOND_CHAT_ID="$SECOND_CHAT_ID"
           xvfb-run --auto-servernum python test.py
