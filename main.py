@@ -35,12 +35,11 @@ proxy_username = os.getenv("PROXY_USERNAME")
 proxy_password = os.getenv("PROXY_PASSWORD")
 bot_url = (os.getenv("BOT_URL") or "").rstrip("/")
 workers_api_secret = os.getenv("WORKERS_API_SECRET")
-user_id = int(os.getenv("WORKER_USER_ID", "0"))
 
 
 async def run_worker_once() -> None:
-    if not bot_url or not workers_api_secret or not user_id:
-        raise ValueError("Missing BOT_URL, WORKERS_API_SECRET, or WORKER_USER_ID")
+    if not bot_url or not workers_api_secret:
+        raise ValueError("Missing BOT_URL, WORKERS_API_SECRET")
 
     headers = {"X-API-Key": workers_api_secret}
 
@@ -48,7 +47,6 @@ async def run_worker_once() -> None:
         # 1. جلب المهمة والتحقق من وجودها عبر CurrentTaskResponse
         fetch_response = await client.post(
             "/workers/tiktok-reporter",
-            params={"user_id": user_id},
         )
         fetch_response.raise_for_status()
         task = CurrentTaskResponse.model_validate(fetch_response.json())
