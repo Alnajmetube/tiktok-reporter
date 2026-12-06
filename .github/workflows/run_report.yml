@@ -85,8 +85,7 @@ jobs:
         env:
           PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
           PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          WORKER_USER_ID_EX: ${{ secrets.WORKER_USER_ID_EX }}
-          SECOND_CHAT_ID: ${{ secrets.SECOND_CHAT_ID }}
+          BOT_URL: ${{ secrets.BOT_URL }}
+          WORKERS_API_SECRET: ${{ secrets.WORKERS_API_SECRET }}
         run: |
           xvfb-run --auto-servernum python main.py

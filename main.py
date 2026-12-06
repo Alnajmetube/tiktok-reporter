@@ -50,6 +50,8 @@ async def run_worker_once() -> None:
         )
         fetch_response.raise_for_status()
         task = CurrentTaskResponse.model_validate(fetch_response.json())
+        import pprint
+        pprint.pprint(task)
 
         if not task.has_active_task or task.id is None:
             print("No active task.")
