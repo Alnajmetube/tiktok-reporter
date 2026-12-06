@@ -1,5 +1,6 @@
 import asyncio
 import os
+import pprint
 
 import httpx
 from pydantic import BaseModel, Field
@@ -39,29 +40,28 @@ workers_api_secret = os.getenv("WORKERS_API_SECRET")
 
 async def run_worker_once() -> None:
     if not bot_url or not workers_api_secret:
-        raise ValueError("Missing BOT_URL, WORKERS_API_SECRET")
+        raise ValueError("Missing BOT_URL or WORKERS_API_SECRET")
 
     headers = {"X-API-Key": workers_api_secret}
 
     async with httpx.AsyncClient(base_url=bot_url, headers=headers, timeout=30.0) as client:
         # 1. جلب المهمة والتحقق من وجودها عبر CurrentTaskResponse
-        fetch_response = await client.post(
-            "/workers/tiktok-reporter",
-        )
+        fetch_response = await client.post("/workers/tiktok-reporter")
         fetch_response.raise_for_status()
         task = CurrentTaskResponse.model_validate(fetch_response.json())
-        import pprint
         pprint.pprint(task)
 
         if not task.has_active_task or task.id is None:
             print("No active task.")
             return
 
-        target_url = (
-            task.target
-            if (task.target or "").startswith("http")
-            else f"https://www.tiktok.com/{task.target or ''}"
-        )
+        raw_target = (task.target or "").strip()
+        if raw_target.startswith(("http://", "https://")):
+            target_url = raw_target
+        else:
+            username = raw_target.lstrip("@")
+            target_url = f"https://www.tiktok.com/@{username}" if username else "https://www.tiktok.com/"
+
         reason = task.detail or "profile_picture"
         trys = task.count if task.count and task.count > 0 else 1
 
@@ -74,6 +74,7 @@ async def run_worker_once() -> None:
             max_workers=1,
         )
         stats = await asyncio.to_thread(runner.run, trys=trys)
+        stats = stats if isinstance(stats, dict) else {}
 
         succeeded = max(0, int(stats.get("succeeded", 0) or 0))
         failed = max(0, int(stats.get("failed", 0) or 0))
