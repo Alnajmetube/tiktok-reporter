@@ -89,4 +89,4 @@ jobs:
           WORKER_USER_ID_EX: ${{ secrets.WORKER_USER_ID_EX }}
           SECOND_CHAT_ID: ${{ secrets.SECOND_CHAT_ID }}
         run: |
-          xvfb-run --auto-servernum python test.py
+          xvfb-run --auto-servernum python main.py
