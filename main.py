@@ -75,9 +75,15 @@ async def run_worker_once() -> None:
         )
         stats = await asyncio.to_thread(runner.run, trys=trys)
 
-        succeeded = max(0, int(stats.get("succeeded", 0)))
-        failed = max(0, int(stats.get("failed", 0)))
-        total = int(stats.get("total", succeeded + failed))
+        succeeded = max(0, int(stats.get("succeeded", 0) or 0))
+        failed = max(0, int(stats.get("failed", 0) or 0))
+
+        # مطابقة المجموع مع task.count كما يفرضه الباك-إند
+        if succeeded + failed != trys:
+            succeeded = min(succeeded, trys)
+            failed = trys - succeeded
+
+        total = succeeded + failed
 
         # 3. تجهيز وإرسال النتيجة عبر TaskResultRequest واستقبال TaskResultResponse
         result_request = TaskResultRequest(
