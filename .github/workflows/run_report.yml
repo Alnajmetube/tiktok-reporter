@@ -50,6 +50,33 @@ jobs:
       #     echo ""
       #     echo "نجح الاتصال بالبروكسي!"
 
+            # اختبار الوصول إلى TikTok بدون بروكسي
+      - name: Test TikTok Access Without Proxy
+        run: |
+          echo "جاري اختبار الوصول إلى TikTok بدون بروكسي..."
+
+          unset HTTP_PROXY HTTPS_PROXY ALL_PROXY
+          unset http_proxy https_proxy all_proxy
+
+          STATUS=$(curl --noproxy '*' -sS -L \
+            -o /tmp/tiktok.html \
+            -w "%{http_code}" \
+            --connect-timeout 15 \
+            --max-time 30 \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
+            https://www.tiktok.com) || {
+              echo "فشل الاتصال بـ TikTok"
+              exit 1
+            }
+
+          echo "TikTok HTTP Status: $STATUS"
+
+          if [ "$STATUS" -eq 200 ]; then
+            echo "نجح فتح TikTok بدون بروكسي!"
+          else
+            echo "تم الاتصال، لكن استجابة TikTok ليست 200."
+          fi
+
       # 6. تثبيت مكتبات بايثون
       - name: Install dependencies
         run: |
