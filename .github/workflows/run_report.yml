@@ -9,10 +9,7 @@ on:
 
   repository_dispatch:
     types: [run_reporter]
-
-  schedule:
-    - cron: "*/30 * * * *"
-
+    
 jobs:
   run-job:
     runs-on: ubuntu-latest
