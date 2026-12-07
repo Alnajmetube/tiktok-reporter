@@ -50,24 +50,6 @@ jobs:
       #     echo ""
       #     echo "نجح الاتصال بالبروكسي!"
 
-      # 5. اختبار فتح تيك توك عبر البروكسي
-      - name: Test TikTok Access via Proxy
-        env:
-          PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
-          PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
-        run: |
-          PROXY_URL="http://${PROXY_USERNAME}:${PROXY_PASSWORD}@p.webshare.io:80"
-          echo "جاري اختبار الوصول إلى تيك توك عبر البروكسي..."
-          STATUS=$(curl -s -L -o /dev/null -w "%{http_code}" -m 20 -x "$PROXY_URL" \
-            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
-            https://www.tiktok.com)
-          echo "حالة استجابة تيك توك: $STATUS"
-          if [ "$STATUS" -ne 200 ]; then
-            echo "فشل الوصول إلى تيك توك (كود الحالة: $STATUS). سيتم إيقاف المهمة."
-            exit 1
-          fi
-          echo "نجح فتح تيك توك عبر البروكسي!"
-
       # 6. تثبيت مكتبات بايثون
       - name: Install dependencies
         run: |
