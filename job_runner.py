@@ -93,7 +93,7 @@ class JobRunner:
                     browser = playwright.chromium.launch(
                         headless=False,
                         args=["--lang=ar"],
-                        proxy=self.proxy if self.proxy.get("username") and self.proxy.get("password") else None,
+                        #proxy=self.proxy if self.proxy.get("username") and self.proxy.get("password") else None,
                     )
                 try:
                     context = browser.new_context(locale="ar")
