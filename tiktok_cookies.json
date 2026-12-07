@@ -1,0 +1,92 @@
+[
+    {
+        "name": "sessionid",
+        "value": "279db6b747a14acbb69823e90eb1d2a5",
+        "domain": ".tiktok.com",
+        "path": "/",
+        "expires": -1,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "Lax"
+    },
+    {
+        "name": "waforiginalreid",
+        "value": "",
+        "domain": "www.tiktok.com",
+        "path": "/",
+        "expires": 1796664893.721626,
+        "httpOnly": false,
+        "secure": false,
+        "sameSite": "Lax"
+    },
+    {
+        "name": "waforigin_id",
+        "value": "44",
+        "domain": "www.tiktok.com",
+        "path": "/",
+        "expires": 1796664893.721904,
+        "httpOnly": false,
+        "secure": false,
+        "sameSite": "Lax"
+    },
+    {
+        "name": "ttwid",
+        "value": "1%7CAHARQ-Rmb7bqnoCtZ9CPnOgWMopb1hH3xf755ZbMGiA%7C1796664879%7Cac5504926d8e9c9f68ebced280907e7fbcce8fabf769b1c8c7a808ff3bf3c26e",
+        "domain": ".tiktok.com",
+        "path": "/",
+        "expires": 1827768885.291138,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "None"
+    },
+    {
+        "name": "tt_csrf_token",
+        "value": "al09NA7I-95lWLQdPvR4KQrzYLN4YSYk0r_I",
+        "domain": ".tiktok.com",
+        "path": "/",
+        "expires": -1,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "Lax"
+    },
+    {
+        "name": "tt_chain_token",
+        "value": "pGy+pVq3FqX3V/RLnrnHXA==",
+        "domain": ".tiktok.com",
+        "path": "/",
+        "expires": 1812216885.291501,
+        "httpOnly": true,
+        "secure": true,
+        "sameSite": "Lax"
+    },
+    {
+        "name": "msToken",
+        "value": "htYQFp2w040GXiDO0JLBvss4mltPSkdNrYXwTWsSXAzFaqy9FMpaLwoVOFHJxARY05wOflDNyftRNdXvbYtlcJ0_vEBdqPqH5stig8Xcix4AAEMr2U6tUHbwQFMhGA==",
+        "domain": ".tiktok.com",
+        "path": "/",
+        "expires": 1797528884.291618,
+        "httpOnly": false,
+        "secure": true,
+        "sameSite": "None"
+    },
+    {
+        "name": "_waftokenid",
+        "value": "eyJ2Ijp7ImEiOiJGYmNQRkpyaWFmUkFNN21INzhITUJ0T2VnYVN4RmNJVmZaNWQ5c2ZNdjNrPSIsImIiOjE3OTY2NjQ4NzgsImMiOiJneURzaW1rVGx4cERPVHVFdm9lOFBTVWd4eENYOHZRZ05kTWdEaHdNOHBBPSJ9LCJzIjoienJXcS9KQmszMERZanVVdW1IZ0syeVdjeUtDTmc5RCt6b1FlUEw4Zk9hOD0ifQ",
+        "domain": "www.tiktok.com",
+        "path": "/",
+        "expires": 1796665185.291717,
+        "httpOnly": false,
+        "secure": false,
+        "sameSite": "Lax"
+    },
+    {
+        "name": "x-web-secsdk-uid",
+        "value": "989ad29b-f101-4867-a121-a2a0f5f9cc6f",
+        "domain": "www.tiktok.com",
+        "path": "/",
+        "expires": -1,
+        "httpOnly": false,
+        "secure": false,
+        "sameSite": "Lax"
+    }
+]

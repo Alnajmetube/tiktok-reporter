@@ -7,6 +7,9 @@ on:
 
   workflow_dispatch:
 
+  repository_dispatch:
+    types: [run_reporter]
+
   schedule:
     - cron: "*/30 * * * *"
 
