@@ -16,7 +16,7 @@ from reports_resons import (
     report_inappropriate_content_bg_img,
 )
 class JobRunner:
-    def __init__(self, url: str, reason: str, proxy_username: str, proxy_password: str, max_workers: int = 3, channel=True) -> None:
+    def __init__(self, url: str, reason: str, proxy_username: str, proxy_password: str, max_workers: int = 3, channel=False) -> None:
         self.url = url
         self.reason = reason
         self.channel = channel
@@ -84,7 +84,7 @@ class JobRunner:
             with sync_playwright() as playwright:
                 if self.channel is True:
                     browser = playwright.chromium.launch(
-                        channel=self.channel,
+                        channel="msedge",
                         headless=False,
                         args=["--lang=ar"],
                         proxy=self.proxy if self.proxy.get("username") and self.proxy.get("password") else None,
