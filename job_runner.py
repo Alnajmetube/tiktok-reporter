@@ -1,6 +1,19 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import os
-import re
+import logging
+import sys
+import time
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(threadName)s | %(message)s",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler("browser_debug.log", encoding="utf-8"),
+    ],
+)
+
+logger = logging.getLogger("BrowserDebug")
+
 import threading
 from typing import Dict, Tuple
 from patchright.sync_api import Route, sync_playwright
@@ -119,14 +132,35 @@ class JobRunner:
             print(f"Attempt failed: {exc}")
             return False
         
-    def _worker(self) -> None:
-        ok = self._single_attempt()
+    def _worker(self, attempt_number: int) -> None:
+        started = time.perf_counter()
+        logger.info("[Attempt %s] Started", attempt_number)
+
+        try:
+            ok = self._single_attempt()
+        except Exception:
+            logger.exception("[Attempt %s] Unexpected error", attempt_number)
+            ok = False
+
+        elapsed = time.perf_counter() - started
+
         with self._lock:
             if ok:
                 self.succeeded += 1
+                logger.info(
+                    "[Attempt %s] Finished | SUCCESS | %.2fs",
+                    attempt_number,
+                    elapsed,
+                )
             else:
                 self.failed += 1
+                logger.warning(
+                    "[Attempt %s] Finished | FAILED | %.2fs",
+                    attempt_number,
+                    elapsed,
+                )
 
+                
     def run(self, trys: int = 10) -> Dict[str, int]:
         self.succeeded = 0
         self.failed = 0
