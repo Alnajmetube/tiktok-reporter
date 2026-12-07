@@ -87,7 +87,7 @@ class JobRunner:
                         channel="msedge",
                         headless=False,
                         args=["--lang=ar"],
-                        proxy=self.proxy if self.proxy.get("username") and self.proxy.get("password") else None,
+                        #proxy=self.proxy if self.proxy.get("username") and self.proxy.get("password") else None,
                     )
                 else:
                     browser = playwright.chromium.launch(
