@@ -160,20 +160,30 @@ class JobRunner:
                     elapsed,
                 )
 
-                
+
     def run(self, trys: int = 10) -> Dict[str, int]:
         self.succeeded = 0
         self.failed = 0
         self._response_cache.clear()
 
+        logger.info("Starting %s worker tasks", trys)
+
         with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            futures = [executor.submit(self._worker) for _ in range(trys)]
+            futures = [
+                executor.submit(self._worker, attempt_number)
+                for attempt_number in range(1, trys + 1)
+            ]
+
             for future in as_completed(futures):
                 future.result()
 
-        return {
+        stats = {
             "total": trys,
             "succeeded": self.succeeded,
             "failed": self.failed,
             "cached_assets": len(self._response_cache),
         }
+
+        logger.info("Worker execution finished | Stats: %s", stats)
+
+        return stats
