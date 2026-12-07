@@ -149,7 +149,7 @@ async def run_worker_once() -> None:
 
         if (
             not start_data.get("ok")
-            or start_data.get("status") != "RUNNING"
+            or start_data.get("status") != "running"
         ):
             logger.error(
                 "Server did not confirm task execution: %s",
