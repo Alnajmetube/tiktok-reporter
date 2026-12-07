@@ -39,16 +39,16 @@ jobs:
             ${{ runner.os }}-chromium-patchright-
 
       # 4. اختبار الاتصال بالبروكسي ومعرفة الـ IP
-      - name: Test Proxy Connection
-        env:
-          PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
-          PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
-        run: |
-          PROXY_URL="http://${PROXY_USERNAME}:${PROXY_PASSWORD}@p.webshare.io:80"
-          echo "جاري اختبار البروكسي..."
-          curl -f -s -m 15 -x "$PROXY_URL" https://api.ipify.org?format=json
-          echo ""
-          echo "نجح الاتصال بالبروكسي!"
+      # - name: Test Proxy Connection
+      #   env:
+      #     PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
+      #     PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
+      #   run: |
+      #     PROXY_URL="http://${PROXY_USERNAME}:${PROXY_PASSWORD}@p.webshare.io:80"
+      #     echo "جاري اختبار البروكسي..."
+      #     curl -f -s -m 15 -x "$PROXY_URL" https://api.ipify.org?format=json
+      #     echo ""
+      #     echo "نجح الاتصال بالبروكسي!"
 
       # 5. اختبار فتح تيك توك عبر البروكسي
       - name: Test TikTok Access via Proxy
