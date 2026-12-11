@@ -1,4 +1,4 @@
-name: Run reporting script
+name: tiktok follows workflow
 
 on:
   push:
