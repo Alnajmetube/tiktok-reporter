@@ -20,6 +20,8 @@ load_dotenv()
 BOT_URL = os.getenv("BOT_URL").rstrip("/")
 ACCESS_API_KEY = os.getenv("ACCESS_API_KEY")
 
+#WITHOUT_CHANNEL: True
+without_channel = bool(os.getenv("WITHOUT_CHANNEL", "false").lower() == "true")
 PLATFORM = "tiktok"
 TASK_TYPE = "followers"
 
@@ -329,11 +331,22 @@ def run():
     api_start_task(task_id=task_id)
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            headless=False,
-            channel="msedge",
-            args=["--lang=ar"],
-        )
+        if without_channel:
+            browser = p.chromium.launch(
+                headless=False,
+                args=[
+                    "--lang=ar",
+                    "--no-sandbox",
+                    "--disable-dev-shm-usage",
+                    "--window-size=1365,768",
+                ],
+            )
+        else:
+            browser = p.chromium.launch(
+                headless=False,
+                channel="msedge",
+                args=["--lang=ar"],
+            )
 
         try:
             # تحقق اولي قبل البدء من ان الحساب موجود ام لا

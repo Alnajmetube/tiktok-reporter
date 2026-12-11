@@ -86,6 +86,7 @@ jobs:
           PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
           PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
           BOT_URL: ${{ secrets.BOT_URL }}
-          WORKERS_API_SECRET: ${{ secrets.WORKERS_API_SECRET }}
+          ACCESS_API_KEY: ${{ secrets.ACCESS_API_KEY }}
+          WITHOUT_CHANNEL: true
         run: |
-          xvfb-run --auto-servernum python main.py
+          xvfb-run --auto-servernum python follower.py
