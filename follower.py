@@ -333,6 +333,7 @@ def run():
 
     with sync_playwright() as p:
         if without_channel:
+            logging.info("open browser without channel")
             browser = p.chromium.launch(
                 headless=False,
                 args=[
@@ -351,8 +352,8 @@ def run():
 
         try:
             # تحقق اولي قبل البدء من ان الحساب موجود ام لا
-            page = browser.new_page()
-            page.goto(f"https://www.tiktok.com/@{target_username}")
+            page = browser.new_page(locale="ar", user_agent="Mozilla/5.0 ...")
+            page.goto(f"https://www.tiktok.com/@{target_username}", wait_until="domcontentloaded")
             if not check_account(page):
                 logging.warning("[-]Target user not found")
                 return
