@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from django.contrib.messages.api import success
 from dotenv import load_dotenv
 
 import asyncio
@@ -16,11 +17,19 @@ from patchright.sync_api import (
 
 from helpers import close_darg, replay_random_mouse_file
 load_dotenv()
+logging.basicConfig(
+    level=logging.INFO,
+    format=(
+        "%(asctime)s | %(levelname)-8s | "
+        "%(name)s | %(message)s"
+    )
+)
+logger = logging.getLogger("worker")
 
 BOT_URL = os.getenv("BOT_URL").rstrip("/")
 ACCESS_API_KEY = os.getenv("ACCESS_API_KEY")
 
-logging.info("platform: tiktok, task_type: followers")
+logger.info("platform: tiktok, task_type: followers")
 #WITHOUT_CHANNEL: True
 without_channel = bool(os.getenv("WITHOUT_CHANNEL", "false").lower() == "true")
 PLATFORM = "tiktok"
@@ -237,7 +246,7 @@ def check_account(
             return None
 
         except PlaywrightError as e:
-            logging.error(f"check_account error: {e}")
+            logger.error(f"check_account error: {e}")
             return None
 
     return None
@@ -321,7 +330,7 @@ def run():
     task = api_next_task()
 
     if task is None or task.get("has_active_task") is not True:
-        logging.info("No active task found.")
+        logger.info("No active task found.")
         return
 
     task_id = task["id"]
@@ -333,7 +342,7 @@ def run():
 
     with sync_playwright() as p:
         if without_channel:
-            logging.info("open browser without channel")
+            logger.info("open browser without channel")
             browser = p.chromium.launch(
                 headless=False,
                 args=[
@@ -354,8 +363,10 @@ def run():
             # تحقق اولي قبل البدء من ان الحساب موجود ام لا
             page = browser.new_page(locale="ar", user_agent="Mozilla/5.0 ...")
             page.goto(f"https://www.tiktok.com/@{target_username}", wait_until="domcontentloaded")
+            replay_random_mouse_file(page)
             if not check_account(page):
-                logging.warning("[-]Target user not found")
+                logger.warning("[-]Target user not found")
+                api_send_result(task_id=task_id, success_count=0, failed_count=count, notes="الهف غير موجود ربما")
                 return
             not_interacted = api_not_followed_accounts(task_id, count)
             success = 0
@@ -380,7 +391,7 @@ def run():
                     )
 
                     if not check_account(page):
-                        logging.warning("[-]Target user not found")
+                        logger.warning("[-]Target user not found")
                         continue
                     replay_random_mouse_file(page)
                     close_darg(page)
