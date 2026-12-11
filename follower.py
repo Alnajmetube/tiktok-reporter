@@ -20,6 +20,7 @@ load_dotenv()
 BOT_URL = os.getenv("BOT_URL").rstrip("/")
 ACCESS_API_KEY = os.getenv("ACCESS_API_KEY")
 
+logging.info("platform: tiktok, task_type: followers")
 #WITHOUT_CHANNEL: True
 without_channel = bool(os.getenv("WITHOUT_CHANNEL", "false").lower() == "true")
 PLATFORM = "tiktok"

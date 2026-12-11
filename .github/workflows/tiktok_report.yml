@@ -89,4 +89,4 @@ jobs:
           ACCESS_API_KEY: ${{ secrets.ACCESS_API_KEY }}
           WITHOUT_CHANNEL: true
         run: |
-          xvfb-run --auto-servernum python follower.py
+          xvfb-run --auto-servernum python main.py

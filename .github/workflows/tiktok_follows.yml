@@ -88,4 +88,4 @@ jobs:
           BOT_URL: ${{ secrets.BOT_URL }}
           ACCESS_API_KEY: ${{ secrets.ACCESS_API_KEY }}
         run: |
-          xvfb-run --auto-servernum python main.py
+          xvfb-run --auto-servernum python follower.py
