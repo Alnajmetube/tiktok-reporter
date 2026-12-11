@@ -1,3 +1,4 @@
+
 name: tiktok follows workflow
 
 on:
@@ -9,16 +10,17 @@ on:
 
   repository_dispatch:
     types: [run_tiktok_followrs]
-    
+
 jobs:
   run-job:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. سحب ملفات المشروع أولاً
+      # 1. Checkout
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Python
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -26,21 +28,19 @@ jobs:
           cache: "pip"
           cache-dependency-path: "**/requirements.txt"
 
-      # 3. كاش لمتصفح Chromium الخاص بـ patchright / playwright
+      # 3. Chromium cache
       - name: Cache Chromium browser
-        id: cache-chromium
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/ms-playwright
+          path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-chromium-patchright-${{ hashFiles('**/requirements.txt') }}
           restore-keys: |
             ${{ runner.os }}-chromium-patchright-
 
-      # اختبار الوصول إلى TikTok بدون بروكسي
+      # 4. Test TikTok connection
       - name: Test TikTok Access Without Proxy
         run: |
-          echo "جاري اختبار الوصول إلى TikTok بدون بروكسي..."
+          echo "Testing TikTok access without proxy..."
 
           unset HTTP_PROXY HTTPS_PROXY ALL_PROXY
           unset http_proxy https_proxy all_proxy
@@ -52,40 +52,121 @@ jobs:
             --max-time 30 \
             -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
             https://www.tiktok.com) || {
-              echo "فشل الاتصال بـ TikTok"
+              echo "Failed to connect to TikTok"
               exit 1
             }
 
           echo "TikTok HTTP Status: $STATUS"
 
           if [ "$STATUS" -eq 200 ]; then
-            echo "نجح فتح TikTok بدون بروكسي!"
+            echo "TikTok is accessible!"
           else
-            echo "تم الاتصال، لكن استجابة TikTok ليست 200."
+            echo "TikTok responded with HTTP $STATUS"
           fi
 
-      # 6. تثبيت مكتبات بايثون
+      # 5. Python dependencies
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      # 7. تثبيت chromium (إذا لم يكن موجوداً في الكاش) وتثبيت xvfb
-      - name: Install chromium and xvfb
-        run: |
-          if [ ! -d "$HOME/.cache/ms-playwright" ] || [ -z "$(ls -A "$HOME/.cache/ms-playwright" 2>/dev/null)" ]; then
-            patchright install chromium
-          else
-            echo "تم استرجاع متصفح Chromium من الكاش."
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
           fi
-          sudo apt-get update && sudo apt-get install -y xvfb
 
-      # 8. تشغيل السكربت
-      - name: Export Secrets and Run Script
+      # 6. Install Chromium, Xvfb and FFmpeg
+      - name: Install browser and recording tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb ffmpeg
+
+          patchright install chromium
+
+      # 7. Run script and record screen
+      - name: Run TikTok Follower
         env:
           PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
           PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
           BOT_URL: ${{ secrets.BOT_URL }}
           ACCESS_API_KEY: ${{ secrets.ACCESS_API_KEY }}
+
+          # Screen resolution (browser display)
+          SCREEN_WIDTH: "1365"
+          SCREEN_HEIGHT: "768"
+
+          # Recording output resolution
+          VIDEO_WIDTH: "426"
+          VIDEO_HEIGHT: "240"
+
+          # Recording quality
+          VIDEO_FPS: "10"
+          VIDEO_CRF: "32"
+
         run: |
-          xvfb-run --auto-servernum python follower.py
+          mkdir -p videos
+
+          xvfb-run --auto-servernum \
+            --server-args="-screen 0 ${SCREEN_WIDTH}x${SCREEN_HEIGHT}x24" \
+            bash -c '
+              echo "Starting screen recording..."
+
+              ffmpeg -y \
+                -f x11grab \
+                -video_size "${SCREEN_WIDTH}x${SCREEN_HEIGHT}" \
+                -framerate "$VIDEO_FPS" \
+                -i "$DISPLAY" \
+                -vf "scale=${VIDEO_WIDTH}:${VIDEO_HEIGHT}" \
+                -c:v libx264 \
+                -preset ultrafast \
+                -crf "$VIDEO_CRF" \
+                -pix_fmt yuv420p \
+                -movflags +faststart \
+                videos/runner.mp4 &
+
+              RECORDER_PID=$!
+
+              # Give FFmpeg time to initialize
+              sleep 2
+
+              if ! kill -0 "$RECORDER_PID" 2>/dev/null; then
+                echo "FFmpeg failed to start!"
+                wait "$RECORDER_PID"
+                exit 1
+              fi
+
+              echo "Recording started!"
+              echo "Output: ${VIDEO_WIDTH}x${VIDEO_HEIGHT} @ ${VIDEO_FPS} FPS"
+
+              # Run Python script
+              python follower.py
+              EXIT_CODE=$?
+
+              echo "Python script finished with exit code: $EXIT_CODE"
+              echo "Stopping recording..."
+
+              kill -INT "$RECORDER_PID" 2>/dev/null || true
+              wait "$RECORDER_PID"
+              RECORD_EXIT_CODE=$?
+
+              if [ "$RECORD_EXIT_CODE" -ne 0 ]; then
+                echo "Warning: FFmpeg exited with code $RECORD_EXIT_CODE"
+              fi
+
+              if [ -f videos/runner.mp4 ]; then
+                echo "Recording saved successfully."
+                ls -lh videos/runner.mp4
+              else
+                echo "Recording file was not created!"
+              fi
+
+              exit "$EXIT_CODE"
+            '
+
+      # 8. Upload recording
+      - name: Upload runner recording
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktok-follower-recording
+          path: videos/runner.mp4
+          retention-days: 7
+          if-no-files-found: warn
