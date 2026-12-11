@@ -73,12 +73,12 @@ def api_not_followed_accounts(
         return data if isinstance(data, list) else []
 
 
-async def api_update_cookies(
+def api_update_cookies(
     account_id: int,
     cookies: list[dict],
 ) -> None:
     with httpx.Client(timeout=30) as client:
-        r = await client.put(
+        r = client.put(
             f"{BOT_URL}/accounts/{account_id}/cookies",
             headers=_headers(),
             json={"cookies": cookies},
@@ -87,12 +87,12 @@ async def api_update_cookies(
         r.raise_for_status()
 
 
-async def api_register_interaction(
+def api_register_interaction(
     account_id: int,
     task_id: int,
 ) -> None:
     with httpx.Client(timeout=30) as client:
-        r = await client.post(
+        r = client.post(
             f"{BOT_URL}/accounts/{account_id}/interactions",
             headers=_headers(),
             json={"task_id": task_id},
@@ -249,8 +249,8 @@ def click_follow_button(
     click_timeout: int = 15000,
     retry_delay: float = 2,
 ) -> bool | None:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout / 1000
+    start_time = time.monotonic()
+    deadline = start_time + timeout / 1000
 
     follow_btn = page.locator('.user-profile-header [data-e2e="follow-button"]')
     followed_btn = page.locator(
@@ -261,10 +261,10 @@ def click_follow_button(
     clicked = False
     net_problem = False
 
-    while loop.time() < deadline:
+    while time.monotonic() < deadline:
         if page.is_closed():
             return None
-        remaining_ms = max(1, int((deadline - loop.time()) * 1000))
+        remaining_ms = max(1, int((deadline - time.monotonic()) * 1000))
 
         try:
             if not page.evaluate("() => navigator.onLine"):
@@ -292,7 +292,7 @@ def click_follow_button(
                     follow_btn.click(
                         timeout=min(
                             click_timeout,
-                            max(1, int((deadline - loop.time()) * 1000)),
+                            max(1, int((deadline - time.monotonic()) * 1000)),
                         )
                     )
                 except PlaywrightError:
@@ -351,9 +351,10 @@ def run():
 
         try:
             # تحقق اولي قبل البدء من ان الحساب موجود ام لا
+            page = browser.new_page()
+            page.goto(f"https://www.tiktok.com/@{target_username}")
             if not check_account(page):
                 logging.warning("[-]Target user not found")
-                api_send_result(task_id, 0, count, "الهدف غير موجود")
                 return
             not_interacted = api_not_followed_accounts(task_id, count)
             success = 0
@@ -362,6 +363,7 @@ def run():
 
                 context = browser.new_context(
                     locale="ar",
+                    user_agent=account.get("user_agent") or "Mozilla/5.0 ..."
                 )
 
                 try:
@@ -369,7 +371,6 @@ def run():
 
                     # تحميل جلسة الحساب المصرح بها
                     page.add_cookies(normalize_cookies(account.get("cookies", [])))
-                    page.set_user_agent(account.get("user_agent") or "")
                     # والتحقق من صلاحيتها قبل الاستخدام
 
                     page.goto(
