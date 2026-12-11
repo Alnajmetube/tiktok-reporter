@@ -1,92 +1,387 @@
+import logging
+import os
+import time
+from dotenv import load_dotenv
 
+import asyncio
+from typing import Any
+
+import httpx
 from patchright.sync_api import (
     sync_playwright,
-    TimeoutError as PlaywrightTimeoutError
+    Page,
+    Error as PlaywrightError,
+    TimeoutError as PlaywrightTimeoutError,
 )
 
-SESSION_ID = "279db6b747a14acbb69823e90eb1d2a5"
+from helpers import close_darg, replay_random_mouse_file
+load_dotenv()
 
-PROFILE_URL = "https://www.tiktok.com/@eisaa274"
+BOT_URL = os.getenv("BOT_URL").rstrip("/")
+ACCESS_API_KEY = os.getenv("ACCESS_API_KEY")
+
+PLATFORM = "tiktok"
+TASK_TYPE = "followers"
 
 
-def click_follow_button(page, timeout=300000):
-    try:
-        follow_button = page.locator(
-            '.user-profile-header '
-            '[data-e2e="follow-button"]'
+# ===================== API helpers =====================
+
+def _headers() -> dict[str, str]:
+    return {"X-API-Key": ACCESS_API_KEY}
+
+
+def api_next_task() -> dict | None:
+    with httpx.Client(timeout=30) as client:
+        r = client.get(
+            f"{BOT_URL}/tasks/next/{PLATFORM}/{TASK_TYPE}",
+            headers=_headers(),
         )
+        r.raise_for_status()
+        return r.json() or None
 
-        follow_button.wait_for(
-            state="visible",
-            timeout=timeout
+
+def api_start_task(task_id: int) -> dict:
+    with httpx.Client(timeout=30) as client:
+        r = client.post(
+            f"{BOT_URL}/tasks/{task_id}/start",
+            headers=_headers(), timeout=30,
         )
+        r.raise_for_status()
+    return r.json()
 
-        follow_button.click(timeout=15000)
 
-        print("[+] Profile follow button clicked")
-        return True
-
-    except PlaywrightTimeoutError:
-        print("[-] Follow button timeout")
-        return False
-
-def run():
-    with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(
-            user_data_dir="./tiktok_profile",
-            channel="msedge",
-            headless=False,
-            service_workers="allow"
+def api_not_followed_accounts(
+    task_id:int,
+    count: int,
+    offset: int = 0,
+) -> list[dict]:
+    with httpx.Client(timeout=30) as client:
+        r = client.get(
+            f"{BOT_URL}/accounts/not-interacted",
+            params={
+                "task_id": task_id,
+                "limit": count,
+                "offset": offset,
+            },
+            headers=_headers(), timeout=30,
         )
+        r.raise_for_status()
+        data = r.json()
+        return data if isinstance(data, list) else []
 
-        # context = browser.new_context(
-        #     service_workers="allow"
-        # )
 
-        context.add_cookies([
-            {
-                "name": "sessionid",
-                "value": SESSION_ID,
-                "domain": ".tiktok.com",
-                "path": "/",
-                "httpOnly": True,
-                "secure": True,
-                "sameSite": "Lax"
-            }
-        ])
-
-        page = context.new_page()
-
-        print("[*] Opening TikTok...")
-
-        page.goto(
-            PROFILE_URL,
-            wait_until="domcontentloaded",
-            timeout=60000
+async def api_update_cookies(
+    account_id: int,
+    cookies: list[dict],
+) -> None:
+    with httpx.Client(timeout=30) as client:
+        r = await client.put(
+            f"{BOT_URL}/accounts/{account_id}/cookies",
+            headers=_headers(),
+            json={"cookies": cookies},
+            timeout=30,
         )
+        r.raise_for_status()
 
-        print("[*] Waiting for page loading...")
+
+async def api_register_interaction(
+    account_id: int,
+    task_id: int,
+) -> None:
+    with httpx.Client(timeout=30) as client:
+        r = await client.post(
+            f"{BOT_URL}/accounts/{account_id}/interactions",
+            headers=_headers(),
+            json={"task_id": task_id},
+            timeout=30,
+        )
+        r.raise_for_status()
+
+
+def api_send_result(
+    task_id: int,
+    success_count: int,
+    failed_count: int,
+    notes: str | None = None,
+) -> dict:
+    with httpx.Client(timeout=30) as client:
+        r = client.post(
+            f"{BOT_URL}/tasks/result",
+            headers=_headers(),
+            json={
+                "task_id": task_id,
+                "success_count": success_count,
+                "failed_count": failed_count,
+                "notes": notes,
+            },
+            timeout=30,
+        )
+        r.raise_for_status()
+        return r.json()
+
+
+# ===================== Cookies =====================
+
+def normalize_cookies(cookies: Any) -> list[dict]:
+    """يحوّل الكوكيز (dict أو list) إلى الشكل الذي يقبله Playwright."""
+    if not cookies:
+        return []
+
+    out: list[dict] = []
+
+    if isinstance(cookies, dict):  # {name: value}
+        for name, value in cookies.items():
+            out.append({
+                "name": name, "value": str(value),
+                "domain": ".tiktok.com", "path": "/",
+            })
+        return out
+
+    for c in cookies:
+        if not isinstance(c, dict):
+            continue
+        name, value = c.get("name"), c.get("value")
+        if not name or value is None:
+            continue
+        nc = {
+            "name": name,
+            "value": str(value),
+            "domain": c.get("domain") or ".tiktok.com",
+            "path": c.get("path") or "/",
+        }
+        exp = c.get("expires")
+        if isinstance(exp, (int, float)) and exp > 0:
+            nc["expires"] = float(exp)
+        if "httpOnly" in c:
+            nc["httpOnly"] = bool(c["httpOnly"])
+        if "secure" in c:
+            nc["secure"] = bool(c["secure"])
+        ss = c.get("sameSite")
+        if ss in ("Strict", "Lax", "None"):
+            nc["sameSite"] = ss
+        out.append(nc)
+
+    return out
+
+def check_account(
+    page: Page,
+    timeout: int = 15000,
+    retries: int = 2,
+) -> bool | None:
+
+    not_found_texts = (
+        "تعذر العثور على هذا الحساب",
+        "couldn't find this account",
+        "couldn't find this user",
+        "account not found",
+    )
+
+    profile_selector = (
+        '[data-e2e="user-title"]'
+    )
+
+    for attempt in range(retries + 1):
 
         try:
+            if page.is_closed():
+                return None
+
+            if not page.evaluate("() => navigator.onLine"):
+                return None
+
+            # انتظار تحميل بيانات الحساب
             page.wait_for_load_state(
-                "load",
-                timeout=30000
+                "domcontentloaded",
+                timeout=timeout,
             )
+
+            # فحص نص الصفحة
+            body = page.locator("body").inner_text(
+                timeout=5000
+            )
+
+            body_lower = body.casefold()
+
+            # فحص رسائل عدم وجود الحساب
+            if any(
+                text.casefold() in body_lower
+                for text in not_found_texts
+            ):
+                return False
+
+            # فحص وجود عنوان الحساب
+            profile = page.locator(profile_selector)
+
+            if profile.count() > 0 and profile.first.is_visible():
+                username = page.locator(
+                    '[data-e2e="user-title"]'
+                ).first.inner_text().strip()
+
+                if username:
+                    return True
+
+            # لم نجد دليلاً كافياً
+            if attempt < retries:
+                time.sleep(2)
+                continue
+
+            return None
+
         except PlaywrightTimeoutError:
-            print("[!] Full load event timed out")
+            if attempt < retries:
+                time.sleep(2)
+                continue
+            return None
 
-        print("[+] Starting interaction...")
-        print(
-            page.locator('[data-e2e="user-title"]')
-            .evaluate("(el) => el.parentElement.parentElement.outerHTML")
+        except PlaywrightError as e:
+            logging.error(f"check_account error: {e}")
+            return None
+
+    return None
+
+
+def click_follow_button(
+    page: Page,
+    timeout: int = 60000,
+    click_timeout: int = 15000,
+    retry_delay: float = 2,
+) -> bool | None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout / 1000
+
+    follow_btn = page.locator('.user-profile-header [data-e2e="follow-button"]')
+    followed_btn = page.locator(
+        '.user-profile-header '
+        'button[data-e2e="follow-button"][aria-label^="أتابعه"]'
+    )
+
+    clicked = False
+    net_problem = False
+
+    while loop.time() < deadline:
+        if page.is_closed():
+            return None
+        remaining_ms = max(1, int((deadline - loop.time()) * 1000))
+
+        try:
+            if not page.evaluate("() => navigator.onLine"):
+                net_problem = True
+                time.sleep(retry_delay)
+                continue
+
+            if followed_btn.is_visible():
+                return True
+
+            if not clicked:
+                try:
+                    follow_btn.wait_for(
+                        state="visible", timeout=min(5000, remaining_ms),
+                    )
+                except PlaywrightTimeoutError:
+                    time.sleep(retry_delay)
+                    continue
+
+                if followed_btn.is_visible():
+                    return True
+
+                clicked = True
+                try:
+                    follow_btn.click(
+                        timeout=min(
+                            click_timeout,
+                            max(1, int((deadline - loop.time()) * 1000)),
+                        )
+                    )
+                except PlaywrightError:
+                    pass
+            else:
+                try:
+                    followed_btn.wait_for(
+                        state="visible", timeout=min(3000, remaining_ms),
+                    )
+                    return True
+                except PlaywrightTimeoutError:
+                    time.sleep(retry_delay)
+
+        except PlaywrightError:
+            net_problem = True
+            time.sleep(retry_delay)
+        except Exception:
+            return None
+
+    return None if net_problem else (False if clicked else None)
+
+
+# ===================== التدفق الرئيسي =====================
+
+def run():
+    task = api_next_task()
+
+    if task is None or task.get("has_active_task") is not True:
+        logging.info("No active task found.")
+        return
+
+    task_id = task["id"]
+    target_username = task["target"].lstrip("@")
+    count = task["count"]
+
+    #start task
+    api_start_task(task_id=task_id)
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            headless=False,
+            channel="msedge",
+            args=["--lang=ar"],
         )
-        click_follow_button(page)
 
-        input("Press Enter to close...")
+        try:
+            # تحقق اولي قبل البدء من ان الحساب موجود ام لا
+            if not check_account(page):
+                logging.warning("[-]Target user not found")
+                api_send_result(task_id, 0, count, "الهدف غير موجود")
+                return
+            not_interacted = api_not_followed_accounts(task_id, count)
+            success = 0
+            for account in not_interacted:
+                account_id = account["id"]
 
-        context.close()
-        context.close()
+                context = browser.new_context(
+                    locale="ar",
+                )
 
+                try:
+                    page = context.new_page()
+
+                    # تحميل جلسة الحساب المصرح بها
+                    page.add_cookies(normalize_cookies(account.get("cookies", [])))
+                    page.set_user_agent(account.get("user_agent") or "")
+                    # والتحقق من صلاحيتها قبل الاستخدام
+
+                    page.goto(
+                        f"https://www.tiktok.com/@{target_username}",
+                        wait_until="domcontentloaded",
+                    )
+
+                    if not check_account(page):
+                        logging.warning("[-]Target user not found")
+                        continue
+                    replay_random_mouse_file(page)
+                    close_darg(page)
+                    follow = click_follow_button(page)
+                    if follow:
+                        success += 1
+                        api_register_interaction(account_id=account_id, task_id=task_id)
+
+                    new_cookies = context.cookies()
+                    api_update_cookies(account_id, new_cookies)
+                finally:
+                    context.close()
+
+            api_send_result(task_id=task_id, success_count=success, failed_count=(count - success), notes="الهدف غير موجود")
+
+        finally:
+            browser.close()
 
 if __name__ == "__main__":
     run()

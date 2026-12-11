@@ -1,3 +1,4 @@
 .env
 .json
 tiktok_profile/
+follow_cache/

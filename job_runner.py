@@ -8,7 +8,6 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(threadName)s | %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
-        logging.FileHandler("browser_debug.log", encoding="utf-8"),
     ],
 )
 
@@ -136,11 +135,9 @@ class JobRunner:
         started = time.perf_counter()
         logger.info("[Attempt %s] Started", attempt_number)
 
-        try:
-            ok = self._single_attempt()
-        except Exception:
-            logger.exception("[Attempt %s] Unexpected error", attempt_number)
-            ok = False
+    
+        ok = self._single_attempt()
+
 
         elapsed = time.perf_counter() - started
 

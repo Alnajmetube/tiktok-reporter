@@ -1,4 +1,3 @@
-
 import asyncio
 import os
 import logging
@@ -19,25 +18,40 @@ logger = logging.getLogger(__name__)
 
 dotenv.load_dotenv()
 
-proxy_username = os.getenv("PROXY_USERNAME")
-proxy_password = os.getenv("PROXY_PASSWORD")
 
-bot_url = (os.getenv("BOT_URL") or "").rstrip("/")
-workers_api_secret = os.getenv("WORKERS_API_SECRET")
+# =========================
+# Configuration
+# =========================
 
+PROXY_USERNAME = os.getenv("PROXY_USERNAME")
+PROXY_PASSWORD = os.getenv("PROXY_PASSWORD")
+
+BOT_URL = (os.getenv("BOT_URL") or "").rstrip("/")
+ACCESS_API_KEY = os.getenv("ACCESS_API_KEY")
+
+PLATFORM = "tiktok"
+TASK_TYPE = "report"
+
+
+# =========================
+# Schemas
+# =========================
 
 class CurrentTaskResponse(BaseModel):
     has_active_task: bool
+
     id: int | None = None
     target: str | None = None
     count: int | None = None
     detail: str | None = None
-    plateform: str | None = None
+
+    platform: str | None = None
+    task_type: str | None = None
     status: str | None = None
 
 
 class TaskResultRequest(BaseModel):
-    task_id: int
+    task_id: int = Field(gt=0)
     success_count: int = Field(ge=0)
     failed_count: int = Field(ge=0)
     notes: str | None = None
@@ -46,32 +60,70 @@ class TaskResultRequest(BaseModel):
 class TaskResultResponse(BaseModel):
     ok: bool
     task_id: int
-    refunded: bool
-    refund_amount: int = 0
 
+
+# =========================
+# Helpers
+# =========================
+
+def build_target_url(raw_target: str | None) -> str | None:
+    """
+    تحويل اسم المستخدم أو الرابط إلى رابط حساب TikTok.
+    """
+
+    target = (raw_target or "").strip()
+
+    if not target:
+        return None
+
+    if target.startswith(("http://", "https://")):
+        return target
+
+    username = target.lstrip("@").strip()
+
+    if not username:
+        return None
+
+    return f"https://www.tiktok.com/@{username}"
+
+
+def get_attempt_count(count: int | None) -> int:
+    return count if count and count > 0 else 1
+
+
+# =========================
+# Worker
+# =========================
 
 async def run_worker_once() -> None:
 
-    if not bot_url or not workers_api_secret:
+    if not BOT_URL or not ACCESS_API_KEY:
         raise ValueError(
-            "Missing BOT_URL or WORKERS_API_SECRET"
+            "Missing BOT_URL or ACCESS_API_KEY"
         )
 
     headers = {
-        "X-API-Key": workers_api_secret
+        "X-API-Key": ACCESS_API_KEY
     }
 
     async with httpx.AsyncClient(
-        base_url=bot_url,
+        base_url=BOT_URL,
         headers=headers,
         timeout=60.0,
     ) as client:
 
-        # 1. جلب المهمة من السيرفر
-        logger.info("Requesting TikTok task...")
+        # ==================================
+        # 1. Get next task
+        # ==================================
 
-        fetch_response = await client.post(
-            "/workers/tiktok-reporter"
+        logger.info(
+            "Requesting task | platform=%s | task_type=%s",
+            PLATFORM,
+            TASK_TYPE,
+        )
+
+        fetch_response = await client.get(
+            f"/tasks/next/{PLATFORM}/{TASK_TYPE}"
         )
 
         fetch_response.raise_for_status()
@@ -80,7 +132,10 @@ async def run_worker_once() -> None:
             fetch_response.json()
         )
 
-        logger.info("Task response: %s", task.model_dump())
+        logger.info(
+            "Task response: %s",
+            task.model_dump(),
+        )
 
         if not task.has_active_task or task.id is None:
             logger.info("No pending tasks available.")
@@ -88,31 +143,24 @@ async def run_worker_once() -> None:
 
         task_id = task.id
 
-        raw_target = (task.target or "").strip()
+        target_url = build_target_url(task.target)
 
-        if not raw_target:
-            logger.error("Task target is empty.")
-            return
-
-        if raw_target.startswith(("http://", "https://")):
-            target_url = raw_target
-        else:
-            username = raw_target.lstrip("@")
-            target_url = (
-                f"https://www.tiktok.com/@{username}"
-                if username
-                else "https://www.tiktok.com/"
-            )
+        attempts = get_attempt_count(task.count)
 
         reason = task.detail or "profile_picture"
 
-        trys = (
-            task.count
-            if task.count and task.count > 0
-            else 1
+        logger.info(
+            "Received task #%s | target=%s | count=%s | reason=%s",
+            task_id,
+            target_url,
+            attempts,
+            reason,
         )
 
-        # 2. تأكيد بدء المهمة قبل التنفيذ
+        # ==================================
+        # 2. Confirm task start
+        # ==================================
+
         logger.info(
             "Confirming start for task #%s...",
             task_id,
@@ -120,7 +168,7 @@ async def run_worker_once() -> None:
 
         try:
             start_response = await client.post(
-                f"/workers/tiktok-reporter/{task_id}/start"
+                f"/tasks/{task_id}/start"
             )
 
         except httpx.HTTPError:
@@ -131,14 +179,14 @@ async def run_worker_once() -> None:
 
         if start_response.status_code == 409:
             logger.warning(
-                "Task #%s is no longer available. Execution cancelled.",
+                "Task #%s is no longer available.",
                 task_id,
             )
             return
 
         if start_response.status_code == 404:
             logger.error(
-                "Task #%s was not found. Execution cancelled.",
+                "Task #%s was not found.",
                 task_id,
             )
             return
@@ -147,9 +195,12 @@ async def run_worker_once() -> None:
 
         start_data = start_response.json()
 
-        if (
-            not start_data.get("ok")
-            or start_data.get("status") != "running"
+        start_status = str(
+            start_data.get("status") or ""
+        ).lower()
+
+        if not start_data.get("ok") or (
+            start_status and start_status != "running"
         ):
             logger.error(
                 "Server did not confirm task execution: %s",
@@ -162,71 +213,95 @@ async def run_worker_once() -> None:
             task_id,
         )
 
-        # 3. إنشاء JobRunner
-        runner = JobRunner(
-            url=target_url,
-            reason=reason,
-            proxy_username=proxy_username,
-            proxy_password=proxy_password,
-            max_workers=1,
-        )
+        # ==================================
+        # 3. Execute task
+        # ==================================
 
-        # 4. تنفيذ المهمة
-        logger.info(
-            "Executing task #%s | target=%s | count=%s",
-            task_id,
-            target_url,
-            trys,
-        )
+        succeeded = 0
+        notes = None
 
-        try:
-            stats = await asyncio.to_thread(
-                runner.run,
-                trys=trys,
-            )
-
-        except Exception:
-            logger.exception(
-                "Execution failed for task #%s",
+        if not target_url:
+            logger.error(
+                "Task #%s has an invalid or empty target.",
                 task_id,
             )
-            raise
 
-        stats = stats if isinstance(stats, dict) else {}
+            notes = "Execution skipped: invalid or empty target."
 
-        succeeded = max(
-            0,
-            int(stats.get("succeeded", 0) or 0),
-        )
+        else:
+            runner = JobRunner(
+                url=target_url,
+                reason=reason,
+                proxy_username=PROXY_USERNAME,
+                proxy_password=PROXY_PASSWORD,
+                max_workers=1,
+            )
 
-        failed = max(
-            0,
-            int(stats.get("failed", 0) or 0),
-        )
+            logger.info(
+                "Executing task #%s | target=%s | attempts=%s",
+                task_id,
+                target_url,
+                attempts,
+            )
 
-        # مطابقة مجموع النتائج مع عدد المحاولات
-        succeeded = min(succeeded, trys)
-        failed = trys - succeeded
+            try:
+                stats = await asyncio.to_thread(
+                    runner.run,
+                    trys=attempts,
+                )
 
-        total = succeeded + failed
+                stats = stats if isinstance(stats, dict) else {}
+
+                succeeded = max(
+                    0,
+                    int(stats.get("succeeded", 0) or 0),
+                )
+
+                succeeded = min(succeeded, attempts)
+
+            except Exception as exc:
+                logger.exception(
+                    "Execution failed for task #%s",
+                    task_id,
+                )
+
+                notes = (
+                    f"Execution error: {type(exc).__name__}: {exc}"
+                )
+
+                succeeded = 0
+
+        # ==================================
+        # 4. Calculate results
+        # ==================================
+
+        failed = attempts - succeeded
 
         logger.info(
             "Execution finished | success=%s | failed=%s | total=%s",
             succeeded,
             failed,
-            total,
+            attempts,
         )
 
-        # 5. إرسال النتيجة إلى السيرفر
+        # ==================================
+        # 5. Send task result
+        # ==================================
+
         result_request = TaskResultRequest(
             task_id=task_id,
             success_count=succeeded,
             failed_count=failed,
-            notes=f"total={total}",
+            notes=notes or f"total={attempts}",
+        )
+
+        logger.info(
+            "Sending result for task #%s...",
+            task_id,
         )
 
         result_response = await client.post(
-            "/workers/tiktok-reporter/result",
+            "/tasks/result",
             json=result_request.model_dump(),
         )
 
@@ -241,6 +316,10 @@ async def run_worker_once() -> None:
             result_data.model_dump(),
         )
 
+
+# =========================
+# Main
+# =========================
 
 if __name__ == "__main__":
     asyncio.run(run_worker_once())

@@ -1,0 +1,91 @@
+name: Run reporting script
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+  repository_dispatch:
+    types: [run_tiktok_followrs]
+    
+jobs:
+  run-job:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. سحب ملفات المشروع أولاً
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "**/requirements.txt"
+
+      # 3. كاش لمتصفح Chromium الخاص بـ patchright / playwright
+      - name: Cache Chromium browser
+        id: cache-chromium
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+          key: ${{ runner.os }}-chromium-patchright-${{ hashFiles('**/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-chromium-patchright-
+
+      # اختبار الوصول إلى TikTok بدون بروكسي
+      - name: Test TikTok Access Without Proxy
+        run: |
+          echo "جاري اختبار الوصول إلى TikTok بدون بروكسي..."
+
+          unset HTTP_PROXY HTTPS_PROXY ALL_PROXY
+          unset http_proxy https_proxy all_proxy
+
+          STATUS=$(curl --noproxy '*' -sS -L \
+            -o /tmp/tiktok.html \
+            -w "%{http_code}" \
+            --connect-timeout 15 \
+            --max-time 30 \
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \
+            https://www.tiktok.com) || {
+              echo "فشل الاتصال بـ TikTok"
+              exit 1
+            }
+
+          echo "TikTok HTTP Status: $STATUS"
+
+          if [ "$STATUS" -eq 200 ]; then
+            echo "نجح فتح TikTok بدون بروكسي!"
+          else
+            echo "تم الاتصال، لكن استجابة TikTok ليست 200."
+          fi
+
+      # 6. تثبيت مكتبات بايثون
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      # 7. تثبيت chromium (إذا لم يكن موجوداً في الكاش) وتثبيت xvfb
+      - name: Install chromium and xvfb
+        run: |
+          if [ ! -d "$HOME/.cache/ms-playwright" ] || [ -z "$(ls -A "$HOME/.cache/ms-playwright" 2>/dev/null)" ]; then
+            patchright install chromium
+          else
+            echo "تم استرجاع متصفح Chromium من الكاش."
+          fi
+          sudo apt-get update && sudo apt-get install -y xvfb
+
+      # 8. تشغيل السكربت
+      - name: Export Secrets and Run Script
+        env:
+          PROXY_USERNAME: ${{ secrets.PROXY_USERNAME }}
+          PROXY_PASSWORD: ${{ secrets.PROXY_PASSWORD }}
+          BOT_URL: ${{ secrets.BOT_URL }}
+          WORKERS_API_SECRET: ${{ secrets.WORKERS_API_SECRET }}
+        run: |
+          xvfb-run --auto-servernum python main.py

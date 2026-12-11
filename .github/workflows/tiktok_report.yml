@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
   repository_dispatch:
-    types: [run_reporter]
+    types: [run_tiktok_reporter]
     
 jobs:
   run-job:

@@ -2,7 +2,10 @@ import json
 import os
 import random
 import time
+import httpx
 
+BOT_URL = (os.getenv("BOT_URL") or "").rstrip("/")
+ACCESS_API_KEY = os.getenv("ACCESS_API_KEY")
 
 def replay_random_mouse_file(
     page,
@@ -81,3 +84,14 @@ def replay_random_mouse_file(
             pass
 
     return chosen_file
+
+def close_darg(page) -> None:
+    slider_text = page.get_by_text("Drag the slider to fit the")
+    if slider_text.count() > 0 and slider_text.first.is_visible():
+        slider_text.first.click()
+
+    close_btn = page.get_by_role("button", name="Close")
+    if close_btn.count() > 0 and close_btn.first.is_visible():
+        close_btn.first.click()
+
+    return True
