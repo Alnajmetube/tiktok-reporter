@@ -1,0 +1,144 @@
+name: Android TikTok Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "Seconds to keep TikTok open"
+        required: true
+        default: "30"
+
+permissions:
+  contents: read
+
+jobs:
+  android-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+          sudo tee /etc/udev/rules.d/99-kvm4all.rules
+
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Check APK URL
+        env:
+          APK_URL: ${{ vars.TIKTOK_APK_URL }}
+        run: |
+          if [ -z "$APK_URL" ]; then
+            echo "TIKTOK_APK_URL variable is missing"
+            exit 1
+          fi
+
+      - name: Download TikTok APK
+        env:
+          APK_URL: ${{ vars.TIKTOK_APK_URL }}
+        run: |
+          mkdir -p apks
+
+          curl -fL --retry 3 \
+            "$APK_URL" \
+            -o apks/tiktok.apk
+
+          test -s apks/tiktok.apk
+
+          echo "APK downloaded:"
+          ls -lh apks/tiktok.apk
+
+      - name: Start Android Emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: >-
+            -no-window
+            -gpu swiftshader_indirect
+            -noaudio
+            -no-boot-anim
+            -camera-back none
+          disable-animations: true
+          script: |
+            set -e
+
+            echo "Waiting for Android..."
+
+            adb wait-for-device
+
+            adb shell settings put system accelerometer_rotation 0
+            adb shell settings put system user_rotation 0
+
+            echo "Installing TikTok..."
+
+            adb install apks/tiktok.apk
+
+            echo "Checking installed package..."
+
+            PACKAGE=$(adb shell pm list packages |
+              tr -d '\r' |
+              grep -E 'com\.zhiliaoapp\.musically|com\.ss\.android\.ugc\.trill' |
+              head -n 1 |
+              sed 's/package://')
+
+            if [ -z "$PACKAGE" ]; then
+              echo "TikTok package not found"
+              exit 1
+            fi
+
+            echo "Package: $PACKAGE"
+
+            echo "Starting screen recording..."
+
+            adb shell screenrecord \
+              --time-limit 90 \
+              --bit-rate 4000000 \
+              /sdcard/tiktok-recording.mp4 \
+              >/tmp/screenrecord.log 2>&1 &
+
+            sleep 3
+
+            echo "Launching TikTok..."
+
+            adb shell monkey -p "$PACKAGE" \
+              -c android.intent.category.LAUNCHER 1
+
+            DURATION="${{ inputs.duration }}"
+
+            echo "TikTok running for ${DURATION} seconds..."
+
+            sleep "$DURATION"
+
+            echo "Closing TikTok..."
+
+            adb shell am force-stop "$PACKAGE"
+
+            sleep 3
+
+            echo "Retrieving recording..."
+
+            mkdir -p recordings
+
+            adb pull \
+              /sdcard/tiktok-recording.mp4 \
+              recordings/tiktok.mp4
+
+            echo "Recording completed"
+
+            ls -lh recordings/
+
+      - name: Upload Screen Recording
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-tiktok-recording
+          path: recordings/
+          if-no-files-found: warn
+          retention-days: 7
