@@ -39,7 +39,7 @@ jobs:
 
       - name: Download TikTok APK
         env:
-          APK_URL: ${{ vars.TIKTOK_APK_URL }}
+          APK_URL: https://cdn903.onehost.io/2023/Tiktok_48.2.3_1796948468_latestmodapks.com.apk
         run: |
           mkdir -p apks
 
