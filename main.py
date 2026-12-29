@@ -33,8 +33,7 @@ BOT_URL = (os.getenv("BOT_URL") or "").rstrip("/")
 ACCESS_API_KEY = os.getenv("ACCESS_API_KEY")
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
-ADMIN_TELEGRAM_ID=8329851134#note
-   # معرّفك على تلجرام (اختياري)
+
 TELEGRAM_API_BASE = "https://api.telegram.org"
 KEEP_VIDEOS = os.getenv("KEEP_VIDEOS", "0") == "1"
 
@@ -459,26 +458,6 @@ async def run_worker_once() -> None:
                         "Task #%s has no user_telegram_id; skipping user delivery",
                         task_id,
                     )
-
-                # 6b) نسخة إلى الأدمن (أنت) — قبل الحذف
-                if ADMIN_TELEGRAM_ID:
-                    try:
-                        admin_chat_id = int(ADMIN_TELEGRAM_ID)
-                    except ValueError:
-                        logger.error(
-                            "ADMIN_TELEGRAM_ID is not a valid integer: %r",
-                            ADMIN_TELEGRAM_ID,
-                        )
-                        admin_chat_id = None
-
-                    if admin_chat_id is not None and (
-                        admin_chat_id != task.user_telegram_id
-                    ):
-                        await send_videos_to_telegram(
-                            chat_id=admin_chat_id,
-                            video_paths=video_paths,
-                            caption="[ADMIN COPY]\n" + caption,
-                        )
             else:
                 logger.info(
                     "Task #%s produced no videos (processed=%s)",
