@@ -1,7 +1,7 @@
 import logging
 import os
 import time
-from django.contrib.messages.api import success
+
 from dotenv import load_dotenv
 
 import asyncio
